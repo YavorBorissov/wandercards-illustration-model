@@ -1,0 +1,91 @@
+# Wandercards Style LoRA — Training Config
+# Format: Ostris ai-toolkit  (run with: python run.py train_config.yaml)
+# Checked: June 2026
+#
+# IMPORTANT: This config runs ONCE on a rented GPU, then the GPU is torn down.
+# Upload the resulting .safetensors to fal.ai (or Replicate) for serverless
+# inference. Do NOT leave a GPU running between training sessions.
+#
+# Recommended GPU: RTX 4090 (24 GB VRAM) on RunPod / Lambda / Vast.ai
+# Estimated wall time: ~60-90 minutes for 2000 steps at batch_size 1.
+#
+# Base model choice (June 2026):
+#   FLUX.2 [dev] — chosen. Best style-fidelity-to-training-cost ratio;
+#                  native LoRA support in ai-toolkit; fal.ai hosts it for
+#                  $0.012/megapixel with commercial rights.
+#   FLUX.2 Klein 4B — Apache 2.0, 4B params, ~50% faster training, ~40% less
+#                     VRAM; good fallback if the 4090 OOMs or budget is tight.
+#                     Swap name_or_path to black-forest-labs/FLUX.2-klein-4b.
+#   FLUX.1 [dev]    — older, widely supported, slightly lower image quality
+#                     than FLUX.2; use only if downstream tooling requires it.
+
+job: extension
+
+config:
+  name: wandercards_style
+  process:
+    - type: sd_trainer
+
+      training_folder: output/wandercards_style
+
+      device: cuda:0
+
+      # LoRA network — STYLE LoRA uses lower rank than a character/subject LoRA.
+      # rank 16 / alpha 16 is the sweet spot: captures broad stylistic patterns
+      # without memorising subject-specific details from the training set.
+      network:
+        type: lora
+        linear: 16
+        linear_alpha: 16
+
+      model:
+        name_or_path: black-forest-labs/FLUX.2-dev
+        is_flux: true
+        quantize: true           # 8-bit quant keeps VRAM under 24 GB
+
+      save:
+        dtype: float16
+        save_every: 500
+        max_step_saves_to_keep: 3
+
+      datasets:
+        - folder_path: dataset_prepared
+          caption_ext: txt
+          caption_dropout_rate: 0.05   # small dropout improves generalisation
+          shuffle_tokens: false
+          cache_latents_to_disk: true
+          resolution: [512, 768, 1024]
+
+      train:
+        batch_size: 1
+        steps: 2000
+        gradient_accumulation_steps: 1
+        train_unet: true
+        train_text_encoder: false      # text encoder training rarely helps style LoRAs
+        gradient_checkpointing: true
+        noise_scheduler: flowmatch
+        optimizer: adamw8bit
+        lr: 1e-4
+        ema_config:
+          use_ema: true
+          ema_decay: 0.99
+        dtype: bf16
+
+      # Sample images are generated every N steps so you can monitor training.
+      # Every prompt ends with "no text, no lettering" — the model must never
+      # learn to render readable characters.
+      sample:
+        sampler: flowmatch
+        sample_every: 500
+        width: 1024
+        height: 1024
+        prompts:
+          - "wndrcrdstyle, Eiffel Tower seen from the Champ de Mars, centred full height, deep navy blue background, no text, no lettering"
+          - "wndrcrdstyle, Colosseum from the south-east, slightly off-centre, terracotta orange background, no text, no lettering"
+          - "wndrcrdstyle, bride and groom silhouette facing each other, centred, blush pink background, no text, no lettering"
+          - "wndrcrdstyle, aerial view of Santorini white houses, wide landscape, azure blue background, no text, no lettering"
+        neg: "text, letters, words, watermark, signature, blurry, low quality, deformed"
+        seed: 42
+        walk_seed: true
+        guidance_scale: 3.5
+        sample_steps: 20

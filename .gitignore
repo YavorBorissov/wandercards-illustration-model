@@ -1,0 +1,29 @@
+# Datasets — never commit training data
+illustration-model/dataset_raw/
+illustration-model/dataset_prepared/
+
+# Training output
+illustration-model/output/
+
+# Secrets
+.env
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# macOS
+.DS_Store
+
+# Model weights (large files — host on fal.ai storage, not git)
+*.safetensors
+*.ckpt
+*.pt
+*.pth
